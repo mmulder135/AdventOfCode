@@ -5,16 +5,17 @@ import Data.Set (Set)
 import Data.Tuple (swap)
 import Data.Function (on)
 import Data.List (groupBy, sortOn)
+import Data.Maybe  (fromMaybe)
 
 type Coord = (Int, Int)
 type Grid = Map Coord Char
 
 data Dir = L | R | U | D
+    deriving (Eq, Show)
 
 example = ["...#..","......","F...F.","L..7..","......","...#.."]
 tiny = ["F-7","|#|","L-J"]
 ex2 = ["..........",".|.F..|...","..|....-..","...L.F-..J","L...#...-.",".....-...|","..7#L..|..","|.........","..||..-.-.",".........."]
-
 
 input :: IO [String]
 input =  lines <$> readFile "Year2026/Inputs/Day09.txt"
@@ -96,6 +97,14 @@ solve grid  | grid == new_grid  = new_grid
             where
                 new_grid = run grid
 
+run :: Grid -> Grid
+run grid = M.mapWithKey (checkChar grid) grid
+
+checkChar :: Grid -> Coord -> Char -> Char
+checkChar grid co ch    | ch /= '.' = ch
+                        | otherwise = replaceChar grid co
+
+-- Faster alternative to solve
 frontierSolve :: Grid -> Grid
 frontierSolve grid = solve' grid frontier
     where
@@ -117,13 +126,7 @@ solve' grid frontier    | S.null frontier = grid
 
 getNeighbours :: Coord -> [Coord]
 getNeighbours c = map (`getN` c) [L, R, U, D]
-
-run :: Grid -> Grid
-run grid = M.mapWithKey (checkChar grid) grid
-
-checkChar :: Grid -> Coord -> Char -> Char
-checkChar grid co ch    | ch /= '.' = ch
-                        | otherwise = replaceChar grid co
+-- End alternative 
 
 replaceChar :: Grid -> Coord -> Char
 replaceChar grid c  | isBlocked L l && isBlocked U u    = 'F'
@@ -161,14 +164,103 @@ getMax :: Grid -> Coord
 getMax = fst . M.findMax
 
 getNChar :: Grid -> Dir -> Coord -> Char
-getNChar grid dir c = getChar $  M.lookup (getN dir c) grid
-        where
-            getChar (Just c) = c
-            getChar (Nothing) = '#'
-            
+getNChar grid dir c = getGridChar grid (getN dir c)
+
+getGridChar :: Grid -> Coord -> Char
+getGridChar grid c = fromMaybe '#' $ M.lookup c grid
 
 getN :: Dir -> Coord -> Coord
 getN L (x,y) = (x-1, y)
 getN R (x,y) = (x+1, y)
 getN U (x,y) = (x,y-1)
 getN D (x,y) = (x,y+1)
+
+---------------------------------------- Part 2 ----------------------------------------
+sol2 :: [[Char]] -> Int
+sol2 = calculateCost . solve2 . translate
+
+solve2 :: Grid -> Grid
+solve2 grid | S.null open = grid
+            | otherwise = solve2 updatedGrid
+            where
+                open = M.keysSet $ M.filter (=='.') grid
+                (updatedGrid, updated, newOpen) = foldl step (grid, [], S.size open) (S.toList open)
+
+                step (g, acc, remOpen) c
+                    | newCh == '.' = (g, acc, remOpen)
+                    | otherwise    = (M.insert c newCh g, c : acc, remOpen - 1)
+                    where
+                        newCh = replaceChar2 g remOpen c
+
+replaceChar2 :: Grid -> Int -> Coord -> Char
+replaceChar2 grid o c   | length options == 1       = head options
+                        | length extOptions == 1    = head extOptions
+                        | otherwise                 = '.'
+                    where
+                        options = getOptions grid o c
+                        extOptions = filter tryOption options
+
+                        tryOption p = isConsistent possibleGrid (o-1) frontier
+                            where
+                                possibleGrid = M.insert c p grid
+                                frontier = getNeighbours c
+
+getOptions :: Grid -> Int -> Coord -> [Char]
+getOptions grid o c = filter isValid "|-F7LJ"
+    where
+        neighbors = map (\d -> (d, getNChar grid d c)) [L, R, U, D]
+        isValid p = all (\(dir, nc) -> canGo p dir nc) neighbors && not (closesPrematureLoop grid o c p)
+
+
+isConsistent :: Grid -> Int -> [Coord] -> Bool
+isConsistent grid open [] = True
+isConsistent grid open (c : cs)
+  | getGridChar grid c /= '.'   = isConsistent grid open cs -- Not of interest, move on
+  | null options                = False -- Not consistent
+  | length options == 1         = isConsistent (M.insert c (head options) grid) (open - 1) (getNeighbours c ++ cs) -- Try filling it in
+  | otherwise                   = isConsistent grid open cs -- No new information, move on
+  where
+    options = getOptions grid open c
+
+closesPrematureLoop :: Grid -> Int -> Coord -> Char -> Bool
+closesPrematureLoop grid o c p  = (isPipe $ getGridChar grid neigh1) 
+                                && (isPipe $ getGridChar grid neigh2) 
+                                && walkLine grid c neigh1 == neigh2 
+                                && o > 1
+                where
+                    [d1, d2] = pipeDirs p
+                    neigh1 = getN d1 c
+                    neigh2 = getN d2 c
+
+isPipe :: Char -> Bool
+isPipe = flip elem "|-F7LJ"
+
+walkLine :: Grid -> Coord -> Coord -> Coord
+walkLine grid prev curr
+  | isPipe ch   = walkLine grid curr next
+  | otherwise   = prev
+  where
+    ch = getGridChar grid curr
+    next = head . filter (/= prev) . map (`getN` curr) $ pipeDirs ch
+
+canGo :: Char -> Dir -> Char -> Bool
+canGo p dir nc  | nc == '.' = True
+                | otherwise = openN == openP
+                where
+                    openP = dir `elem` pipeDirs p
+                    openN = opposite dir `elem` pipeDirs nc
+
+pipeDirs :: Char -> [Dir]
+pipeDirs '|' = [U, D]
+pipeDirs '-' = [L, R]
+pipeDirs 'F' = [R, D]
+pipeDirs '7' = [L, D]
+pipeDirs 'L' = [U, R]
+pipeDirs 'J' = [U, L]
+pipeDirs _   = []
+
+opposite :: Dir -> Dir
+opposite L = R
+opposite R = L
+opposite U = D
+opposite D = U
