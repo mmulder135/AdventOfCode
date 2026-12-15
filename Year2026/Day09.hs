@@ -19,47 +19,10 @@ ex2 = ["..........",".|.F..|...","..|....-..","...L.F-..J","L...#...-.",".....-.
 
 input :: IO [String]
 input =  lines <$> readFile "Year2026/Inputs/Day09.txt"
-
--- 0 1 2 3 4 5
--- . . . # . . 0 (_,0)
--- . . . . . . 1 (_,1)
--- F . . . F . 2
--- L . . 7 . . 3
--- . . . . . . 4
--- . . . # . . 5
-
--- Goal
--- F - 7 # F 7
--- L . . . . .
--- F . . J F .
--- L . . 7 . .
--- F . . . . .
--- L - J # L J
-
-
--- run:
--- F - 7 # F 7
--- L . . . . .
--- F . . J F .
--- L . . 7 . .
--- F . . . . .
--- L - J # L J
-
--- Ex2 solution -> 1853455
--- 0 1 2 3 4 5 6 7 8 9
--- F 7 F - . . . . . 7 0 (_,0)
--- | | | F . . | L . . 1
--- . . | | F J L - . . 2
--- . . . L J F - . . J 3
--- L . . 7 # L . . - 7 4
--- F . . J F - . F 7 | 5
--- | F 7 # L . . | | | 6
--- | | | F . . . J L J 7
--- | | | | . . - - - 7 8
--- L J L J L - - - - J 9
  
 sol1 :: [[Char]] -> Int
 sol1 = calculateCost . solve . translate
+sol1' :: [[Char]] -> Int
 sol1' = calculateCost . frontierSolve . translate
 
 baseCost :: Char -> Int
