@@ -112,38 +112,52 @@ getNeighbours (x,y) = [(x-1, y), (x+1, y), (x,y-1), (x,y+1)]
 sol2 :: [String] -> Int
 sol2 = foldr (*) 1 . map solveGroup2 . parse
 -- sol2 example == [21, 16, 34] == 11424
--- takes over 15 minutes for the input... (985.67 secs, 310,012,825,280 bytes)
+-- input takes: (31.16 secs, 9,139,706,824 bytes)
 
 solveGroup2 :: [Maze] -> Int
 solveGroup2 = length . search2
 
 search2 :: [Maze]  -> [[Coord]]
-search2 mzs = search_run2 grids goals open came_from scores
+search2 mzs = search_run2 grids hmaps goals open came_from scores
     where
         grids = map grid mzs
+        hmaps = map getHMap mzs
         goals = map goal mzs
         open = Q.singleton (map start mzs) 1
         scores = M.singleton (map start mzs) 0
         came_from = M.empty
 
-search_run2 :: [Map Coord Tile] -> [Coord] -> PSQ [Coord] Int -> Map [Coord] [Coord] -> Map [Coord] Int -> [[Coord]]
-search_run2 grids goal open came_from g_scores
+getHMap :: Maze -> Map Coord Int
+getHMap mz = fillHMap (grid mz) [(goal mz, 0)] $ M.singleton (goal mz) 0 
+
+fillHMap :: Map Coord Tile -> [(Coord, Int)] -> Map Coord Int -> Map Coord Int
+fillHMap _ [] dists = dists
+fillHMap grid ((c,d):queue) dists = fillHMap grid queue' dists'
+    where
+        validNeighs = [ n | n <- getNeighbours c
+                          , M.lookup n grid == Just Open
+                          , M.notMember n dists ]
+        dists' = foldr (\n hmap -> M.insert n (d + 1) hmap) dists validNeighs
+        queue' = queue ++ [(n,d + 1) | n <- validNeighs]
+
+search_run2 :: [Map Coord Tile] -> [Map Coord Int] -> [Coord] -> PSQ [Coord] Int -> Map [Coord] [Coord] -> Map [Coord] Int -> [[Coord]]
+search_run2 grids hmaps goal open came_from g_scores
     | current == goal = reconstruct came_from current
-    | otherwise = search_run2 grids goal open' came_from' g_scores'
+    | otherwise = search_run2 grids hmaps goal open' came_from' g_scores'
     where
         current = findMin open :: [Coord]
         g_score = (g_scores M.! current) + 1 :: Int
         neighbours = transpose $ map getNeighbours current :: [[Coord]]
         new_neigh = isQuickerPath2 grids current neighbours g_score g_scores :: [[Coord]]
         g_scores' = updateMap g_scores new_neigh g_score
-        nn_ws = map (\state -> (state, g_score + getH state goal)) new_neigh :: [([Coord], Int)]
+        nn_ws = map (\state -> (state, g_score + getH state)) new_neigh :: [([Coord], Int)]
         open' = foldr (queueInsert) (Q.delete current open) nn_ws :: PSQ [Coord] Int
         came_from' = updateMap came_from new_neigh current :: Map [Coord] [Coord]
 
-        getH :: [Coord] -> [Coord] -> Int
-        getH state goal = maximum $ map getDist $ zip state goal
-        getDist :: (Coord, Coord) -> Int
-        getDist ((xs,ys), (xg,yg)) = abs(xs-xg) + abs(ys-yg)
+        getH :: [Coord] -> Int
+        getH state = maximum $ map getDist $ zip state hmaps
+        getDist :: (Coord, Map Coord Int) -> Int
+        getDist (c, hmap) = hmap M.! c
 
 isQuickerPath2 :: [Map Coord Tile] -> [Coord] -> [[Coord]] -> Int -> Map [Coord] Int -> [[Coord]]
 isQuickerPath2 _ _ [] _ _ = []
